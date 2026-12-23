@@ -17,6 +17,9 @@ window.__ModuleLoader__.load({
           empty: '没有匹配的工作区',
           noUnread: '暂无未读或待处理会话',
           noPrev: '暂无上一个访问的会话',
+          copied: '已复制最后一条助手回复',
+          noReply: '当前会话暂无可复制的助手回复',
+          copyFailed: '复制失败，请检查剪贴板权限',
         }
       : {
           ungrouped: 'Ungrouped',
@@ -25,6 +28,9 @@ window.__ModuleLoader__.load({
           empty: 'No matching workspaces',
           noUnread: 'No unread or pending sessions',
           noPrev: 'No previous session in history',
+          copied: 'Copied last assistant reply',
+          noReply: 'No assistant reply to copy in this session',
+          copyFailed: 'Failed to copy to clipboard',
         };
 
     function hasPrimaryAlt(e) {
@@ -37,6 +43,18 @@ window.__ModuleLoader__.load({
       return isMac
         ? (e.metaKey && e.altKey && e.shiftKey && !e.ctrlKey)
         : (e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey);
+    }
+
+    function hasPrimaryOnly(e) {
+      return isMac
+        ? (e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey)
+        : (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey);
+    }
+
+    function hasPrimaryShift(e) {
+      return isMac
+        ? (e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey)
+        : (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey);
     }
 
     function getCurrentSessionId(ctx) {
@@ -272,8 +290,94 @@ window.__ModuleLoader__.load({
           flashHud('✓', '', text.noUnread, 1000);
         };
 
+        const focusComposer = () => {
+          if (pickerOpen) setPickerOpen(false);
+          const layout = ctx.get ? ctx.get('layout') : ctx.layout;
+          if (layout && typeof layout.selectPanel === 'function') {
+            layout.selectPanel(null);
+          }
+          const tryFocus = () => {
+            const el = document.querySelector('[data-composer-input][contenteditable="true"]')
+              || document.querySelector('[data-composer-input]');
+            if (!el || typeof el.focus !== 'function') return false;
+            el.focus();
+            try {
+              const sel = window.getSelection();
+              if (sel) {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                range.collapse(false);
+                sel.removeAllRanges();
+                sel.addRange(range);
+              }
+            } catch {}
+            return true;
+          };
+          if (!tryFocus()) {
+            setTimeout(tryFocus, 40);
+          }
+        };
+
+        const copyLastAssistantReply = () => {
+          const currentId = getCurrentSessionId(ctx);
+          if (!currentId || typeof ctx.sessions.binding !== 'function') {
+            flashHud('!', '', text.noReply, 1100);
+            return;
+          }
+          const binding = ctx.sessions.binding(currentId);
+          const entries = binding && binding.eventSource && binding.eventSource.getSnapshot
+            ? (binding.eventSource.getSnapshot().entries || [])
+            : [];
+          let replyText = '';
+          for (let i = entries.length - 1; i >= 0; i--) {
+            const item = entries[i];
+            const ev = item && item.event;
+            if (!ev || ev.type !== 'assistant/message') continue;
+            const content = ev.data && ev.data.message && ev.data.message.content;
+            if (!Array.isArray(content)) continue;
+            const joined = content
+              .filter((b) => b && b.type === 'text' && typeof b.text === 'string')
+              .map((b) => b.text)
+              .join('')
+              .trim();
+            if (joined) {
+              replyText = joined;
+              break;
+            }
+          }
+          if (!replyText) {
+            flashHud('!', '', text.noReply, 1100);
+            return;
+          }
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(replyText).then(
+              () => flashHud('✓', '', text.copied, 1100),
+              () => flashHud('!', '', text.copyFailed, 1300),
+            );
+          } else {
+            flashHud('!', '', text.copyFailed, 1300);
+          }
+        };
+
         ctx.effect(() => {
           const onKeyDown = (e) => {
+            if (hasPrimaryOnly(e) && e.code === 'KeyL' && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              focusComposer();
+              return;
+            }
+
+            if (hasPrimaryShift(e) && e.code === 'KeyC' && !e.repeat) {
+              if (pickerOpen) return;
+              const selected = window.getSelection ? window.getSelection().toString() : '';
+              if (selected && selected.length > 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              copyLastAssistantReply();
+              return;
+            }
+
             if (hasPrimaryAltShift(e)) {
               if (pickerOpen) return;
               if (e.code === 'ArrowUp' && !e.repeat) {
