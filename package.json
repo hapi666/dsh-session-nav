@@ -1,7 +1,7 @@
 {
   "name": "dsh-session-nav",
-  "version": "0.3.0",
-  "description": "Keyboard-first session navigation, workspace picker, instant composer focus (Cmd/Ctrl+L), and copy last assistant reply (Cmd/Ctrl+Shift+C) for DeepSeek Harness.",
+  "version": "0.4.0",
+  "description": "Keyboard-first session navigation, workspace picker, zero-mouse input flow, pin toggle, and right-sidebar tab switching for DeepSeek Harness.",
   "author": "hapi666",
   "license": "MIT",
   "type": "module",

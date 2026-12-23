@@ -20,6 +20,9 @@ window.__ModuleLoader__.load({
           copied: '已复制最后一条助手回复',
           noReply: '当前会话暂无可复制的助手回复',
           copyFailed: '复制失败，请检查剪贴板权限',
+          pinned: '已置顶当前会话',
+          unpinned: '已取消置顶',
+          noRightTabs: '右侧栏暂无可切换的多个标签页',
         }
       : {
           ungrouped: 'Ungrouped',
@@ -31,6 +34,9 @@ window.__ModuleLoader__.load({
           copied: 'Copied last assistant reply',
           noReply: 'No assistant reply to copy in this session',
           copyFailed: 'Failed to copy to clipboard',
+          pinned: 'Pinned session',
+          unpinned: 'Unpinned session',
+          noRightTabs: 'No multiple tabs in right sidebar',
         };
 
     function hasPrimaryAlt(e) {
@@ -359,6 +365,48 @@ window.__ModuleLoader__.load({
           }
         };
 
+        const togglePinCurrentSession = () => {
+          const currentId = getCurrentSessionId(ctx);
+          if (!currentId) return;
+          const pinnedIds = ctx.workspaces.list.getSnapshot().pinnedSessionIds || [];
+          const isPinned = pinnedIds.includes(currentId);
+          if (isPinned && typeof ctx.workspaces.unpinSession === 'function') {
+            Promise.resolve(ctx.workspaces.unpinSession(currentId)).then(
+              () => flashHud('✓', '', text.unpinned, 1000),
+              () => {},
+            );
+          } else if (!isPinned && typeof ctx.workspaces.pinSession === 'function') {
+            Promise.resolve(ctx.workspaces.pinSession(currentId)).then(
+              () => flashHud('★', '', text.pinned, 1000),
+              () => {},
+            );
+          }
+        };
+
+        const switchRightSidebarTab = (delta) => {
+          const panes = Array.from(document.querySelectorAll('[data-dockkit-pane]'));
+          let targetTabs = null;
+          for (const pane of panes) {
+            const tabs = Array.from(pane.querySelectorAll('[role="tab"]')).filter((el) => el.offsetParent !== null);
+            if (tabs.length >= 2) {
+              if (pane.contains(document.activeElement)) {
+                targetTabs = tabs;
+                break;
+              }
+              if (!targetTabs) targetTabs = tabs;
+            }
+          }
+          if (!targetTabs || targetTabs.length < 2) {
+            flashHud('·', '', text.noRightTabs, 900);
+            return;
+          }
+          const curIdx = targetTabs.findIndex((el) => el.getAttribute('aria-selected') === 'true');
+          const nextIdx = curIdx === -1
+            ? (delta > 0 ? 0 : targetTabs.length - 1)
+            : (curIdx + delta + targetTabs.length) % targetTabs.length;
+          targetTabs[nextIdx].click();
+        };
+
         ctx.effect(() => {
           const onKeyDown = (e) => {
             if (hasPrimaryOnly(e) && e.code === 'KeyL' && !e.repeat) {
@@ -411,6 +459,18 @@ window.__ModuleLoader__.load({
               e.preventDefault();
               e.stopPropagation();
               switchToNextUnread();
+            } else if (e.code === 'KeyP' && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              togglePinCurrentSession();
+            } else if (e.code === 'BracketLeft' && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              switchRightSidebarTab(-1);
+            } else if (e.code === 'BracketRight' && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              switchRightSidebarTab(1);
             } else if (e.code === 'KeyN' && !e.repeat) {
               e.preventDefault();
               e.stopPropagation();
