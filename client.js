@@ -186,6 +186,10 @@ window.__ModuleLoader__.load({
 
         ctx.effect(() => {
           return ctx.sessions.list.subscribe(() => {
+            const byId = ctx.sessions.list.getSnapshot().byId || {};
+            if (lastActiveId && byId[lastActiveId] && byId[lastActiveId].retainedBy && (byId[lastActiveId].retainedBy.mainView || 0) > 0) {
+              return;
+            }
             const cur = getCurrentSessionId(ctx);
             if (cur && cur !== lastActiveId) {
               if (lastActiveId) prevActiveId = lastActiveId;
@@ -532,20 +536,19 @@ window.__ModuleLoader__.load({
           };
         }, 'dsh-session-nav: keydown');
 
-        function SessionNavOverlay(props) {
-          if (props && typeof props.useSessionStatus === 'function') {
-            latestStatusMap = props.useSessionStatus((s) => s);
-          }
+        function StatusObserver({ useSessionStatus }) {
+          latestStatusMap = useSessionStatus((s) => s);
+          return null;
+        }
 
-          const state = React.useSyncExternalStore(
-            (cb) => {
-              listeners.add(cb);
-              return () => listeners.delete(cb);
-            },
-            () => (pickerOpen ? 'picker' : hudState ? `hud:${hudState.badge}:${hudState.title}` : 'idle'),
-          );
+        function WorkspacePickerModal() {
           const [query, setQuery] = React.useState('');
-          const [activeIdx, setActiveIdx] = React.useState(0);
+          const [activeIdx, setActiveIdx] = React.useState(() => {
+            const curWsId = getCurrentWorkspaceId(ctx);
+            const all = ctx.workspaces.list.getSnapshot().items || [];
+            const idx = curWsId ? all.findIndex((w) => w.workspaceId === curWsId) : 0;
+            return idx >= 0 ? idx : 0;
+          });
           const inputRef = React.useRef(null);
 
           const wsSnap = React.useSyncExternalStore(
@@ -564,17 +567,11 @@ window.__ModuleLoader__.load({
           }, [wsSnap.items, query]);
 
           React.useEffect(() => {
-            if (!pickerOpen) return;
-            setQuery('');
-            const curWsId = getCurrentWorkspaceId(ctx);
-            const all = wsSnap.items || [];
-            const idx = curWsId ? all.findIndex((w) => w.workspaceId === curWsId) : 0;
-            setActiveIdx(idx >= 0 ? idx : 0);
             const timer = setTimeout(() => {
               if (inputRef.current) inputRef.current.focus();
             }, 0);
             return () => clearTimeout(timer);
-          }, [state === 'picker']);
+          }, []);
 
           React.useEffect(() => {
             if (activeIdx >= items.length) {
@@ -582,255 +579,276 @@ window.__ModuleLoader__.load({
             }
           }, [items.length, activeIdx]);
 
-          if (pickerOpen) {
-            const selectWorkspace = (ws) => {
-              if (!ws) return;
+          const selectWorkspace = (ws) => {
+            if (!ws) return;
+            setPickerOpen(false);
+            ctx.uiWorkspace.startSession(ws.workspaceId);
+          };
+
+          const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
               setPickerOpen(false);
-              ctx.uiWorkspace.startSession(ws.workspaceId);
-            };
+              return;
+            }
+            if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
+              e.preventDefault();
+              setActiveIdx((i) => (items.length ? (i + 1) % items.length : 0));
+              return;
+            }
+            if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) {
+              e.preventDefault();
+              setActiveIdx((i) => (items.length ? (i - 1 + items.length) % items.length : 0));
+              return;
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              selectWorkspace(items[activeIdx]);
+              return;
+            }
+            if (!query && !e.metaKey && !e.ctrlKey && !e.altKey && e.key >= '1' && e.key <= '9') {
+              const numIdx = parseInt(e.key, 10) - 1;
+              if (numIdx < items.length) {
+                e.preventDefault();
+                selectWorkspace(items[numIdx]);
+              }
+            }
+          };
 
-            const onKeyDown = (e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                setPickerOpen(false);
-                return;
-              }
-              if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
-                e.preventDefault();
-                setActiveIdx((i) => (items.length ? (i + 1) % items.length : 0));
-                return;
-              }
-              if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) {
-                e.preventDefault();
-                setActiveIdx((i) => (items.length ? (i - 1 + items.length) % items.length : 0));
-                return;
-              }
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                selectWorkspace(items[activeIdx]);
-                return;
-              }
-              if (!query && !e.metaKey && !e.ctrlKey && !e.altKey && e.key >= '1' && e.key <= '9') {
-                const numIdx = parseInt(e.key, 10) - 1;
-                if (numIdx < items.length) {
-                  e.preventDefault();
-                  selectWorkspace(items[numIdx]);
-                }
-              }
-            };
-
-            return h(
+          return h(
+            'div',
+            {
+              onClick: () => setPickerOpen(false),
+              style: {
+                position: 'fixed',
+                inset: 0,
+                zIndex: 9999,
+                pointerEvents: 'auto',
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'center',
+                paddingTop: '14vh',
+                background: 'rgba(0, 0, 0, 0.42)',
+              },
+            },
+            h(
               'div',
               {
-                onClick: () => setPickerOpen(false),
+                onClick: (e) => e.stopPropagation(),
+                onKeyDown,
                 style: {
-                  position: 'fixed',
-                  inset: 0,
-                  zIndex: 9999,
-                  pointerEvents: 'auto',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'center',
-                  paddingTop: '14vh',
-                  background: 'rgba(0, 0, 0, 0.42)',
+                  width: 480,
+                  maxWidth: '90vw',
+                  borderRadius: 12,
+                  background: 'var(--dsw-alias-bg-overlay, #1e1e2e)',
+                  border: '1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14))',
+                  boxShadow: '0 16px 48px rgba(0, 0, 0, 0.45)',
+                  overflow: 'hidden',
+                  color: 'var(--dsw-alias-label-primary, #e2e8f0)',
                 },
               },
               h(
                 'div',
                 {
-                  onClick: (e) => e.stopPropagation(),
-                  onKeyDown,
                   style: {
-                    width: 480,
-                    maxWidth: '90vw',
-                    borderRadius: 12,
-                    background: 'var(--dsw-alias-bg-overlay, #1e1e2e)',
-                    border: '1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.14))',
-                    boxShadow: '0 16px 48px rgba(0, 0, 0, 0.45)',
-                    overflow: 'hidden',
-                    color: 'var(--dsw-alias-label-primary, #e2e8f0)',
+                    padding: '12px 14px',
+                    borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.08))',
                   },
                 },
-                h(
-                  'div',
-                  {
-                    style: {
-                      padding: '12px 14px',
-                      borderBottom: '1px solid var(--dsw-alias-border-l1, rgba(255,255,255,0.08))',
-                    },
+                h('input', {
+                  ref: inputRef,
+                  value: query,
+                  onChange: (e) => {
+                    setQuery(e.target.value);
+                    setActiveIdx(0);
                   },
-                  h('input', {
-                    ref: inputRef,
-                    value: query,
-                    onChange: (e) => {
-                      setQuery(e.target.value);
-                      setActiveIdx(0);
-                    },
-                    placeholder: text.placeholder,
-                    style: {
-                      width: '100%',
-                      background: 'transparent',
-                      border: 'none',
-                      outline: 'none',
-                      color: 'var(--dsw-alias-label-primary, #e2e8f0)',
-                      fontSize: 14,
-                      fontFamily: 'inherit',
-                    },
-                  }),
-                ),
-                h(
-                  'div',
-                  { style: { maxHeight: 340, overflowY: 'auto', padding: '6px' } },
-                  items.length === 0
-                    ? h(
+                  placeholder: text.placeholder,
+                  style: {
+                    width: '100%',
+                    background: 'transparent',
+                    border: 'none',
+                    outline: 'none',
+                    color: 'var(--dsw-alias-label-primary, #e2e8f0)',
+                    fontSize: 14,
+                    fontFamily: 'inherit',
+                  },
+                }),
+              ),
+              h(
+                'div',
+                { style: { maxHeight: 340, overflowY: 'auto', padding: '6px' } },
+                items.length === 0
+                  ? h(
+                      'div',
+                      {
+                        style: {
+                          padding: '18px 12px',
+                          textAlign: 'center',
+                          fontSize: 13,
+                          color: 'var(--dsw-alias-label-secondary, #94a3b8)',
+                        },
+                      },
+                      text.empty,
+                    )
+                  : items.map((ws, i) => {
+                      const active = i === activeIdx;
+                      return h(
                         'div',
                         {
+                          key: ws.workspaceId,
+                          onMouseEnter: () => setActiveIdx(i),
+                          onClick: () => selectWorkspace(ws),
                           style: {
-                            padding: '18px 12px',
-                            textAlign: 'center',
-                            fontSize: 13,
-                            color: 'var(--dsw-alias-label-secondary, #94a3b8)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            background: active ? 'var(--dsw-alias-bg-layer-2, rgba(255,255,255,0.08))' : 'transparent',
                           },
                         },
-                        text.empty,
-                      )
-                    : items.map((ws, i) => {
-                        const active = i === activeIdx;
-                        return h(
-                          'div',
+                        h(
+                          'span',
                           {
-                            key: ws.workspaceId,
-                            onMouseEnter: () => setActiveIdx(i),
-                            onClick: () => selectWorkspace(ws),
                             style: {
-                              display: 'flex',
+                              width: 20,
+                              height: 20,
+                              borderRadius: 5,
+                              fontSize: 11,
+                              display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 10,
-                              padding: '8px 10px',
-                              borderRadius: 8,
-                              cursor: 'pointer',
-                              background: active ? 'var(--dsw-alias-bg-layer-2, rgba(255,255,255,0.08))' : 'transparent',
+                              justifyContent: 'center',
+                              flex: 'none',
+                              border: '1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16))',
+                              color: active
+                                ? 'var(--dsw-alias-label-primary, #e2e8f0)'
+                                : 'var(--dsw-alias-label-secondary, #94a3b8)',
                             },
                           },
+                          i < 9 ? String(i + 1) : '·',
+                        ),
+                        h(
+                          'div',
+                          { style: { minWidth: 0, flex: 1 } },
                           h(
-                            'span',
+                            'div',
                             {
                               style: {
-                                width: 20,
-                                height: 20,
-                                borderRadius: 5,
-                                fontSize: 11,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flex: 'none',
-                                border: '1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16))',
-                                color: active
-                                  ? 'var(--dsw-alias-label-primary, #e2e8f0)'
-                                  : 'var(--dsw-alias-label-secondary, #94a3b8)',
+                                fontSize: 13,
+                                fontWeight: active ? 600 : 400,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
                               },
                             },
-                            i < 9 ? String(i + 1) : '·',
+                            ws.title || ws.path,
                           ),
                           h(
                             'div',
-                            { style: { minWidth: 0, flex: 1 } },
-                            h(
-                              'div',
-                              {
-                                style: {
-                                  fontSize: 13,
-                                  fontWeight: active ? 600 : 400,
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                },
+                            {
+                              style: {
+                                fontSize: 11,
+                                color: 'var(--dsw-alias-label-secondary, #94a3b8)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
                               },
-                              ws.title || ws.path,
-                            ),
-                            h(
-                              'div',
-                              {
-                                style: {
-                                  fontSize: 11,
-                                  color: 'var(--dsw-alias-label-secondary, #94a3b8)',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                },
-                              },
-                              ws.path,
-                            ),
+                            },
+                            ws.path,
                           ),
-                        );
-                      }),
-                ),
+                        ),
+                      );
+                    }),
               ),
-            );
+            ),
+          );
+        }
+
+        function SessionNavOverlay(props) {
+          React.useSyncExternalStore(
+            (cb) => {
+              listeners.add(cb);
+              return () => listeners.delete(cb);
+            },
+            () => (pickerOpen ? 'picker' : hudState ? `hud:${hudState.badge}:${hudState.title}` : 'idle'),
+          );
+
+          const statusNode = props && typeof props.useSessionStatus === 'function'
+            ? h(StatusObserver, { useSessionStatus: props.useSessionStatus })
+            : null;
+
+          if (pickerOpen) {
+            return h(React.Fragment, null, statusNode, h(WorkspacePickerModal, null));
           }
 
           if (hudState) {
             return h(
-              'div',
-              {
-                style: {
-                  position: 'fixed',
-                  top: 14,
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  zIndex: 9998,
-                  pointerEvents: 'none',
-                  padding: '6px 12px',
-                  borderRadius: 999,
-                  background: 'var(--dsw-alias-bg-overlay, #1e1e2e)',
-                  border: '1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16))',
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  maxWidth: 420,
-                  fontSize: 12,
-                  color: 'var(--dsw-alias-label-primary, #e2e8f0)',
-                },
-              },
+              React.Fragment,
+              null,
+              statusNode,
               h(
-                'span',
-                { style: { color: 'var(--dsw-alias-label-secondary, #94a3b8)', flex: 'none' } },
-                hudState.badge,
-              ),
-              hudState.workspace
-                ? h(
-                    'span',
-                    {
-                      style: {
-                        color: 'var(--dsw-alias-label-secondary, #94a3b8)',
-                        maxWidth: 120,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        flex: 'none',
-                      },
-                    },
-                    hudState.workspace,
-                  )
-                : null,
-              h(
-                'span',
+                'div',
                 {
                   style: {
-                    fontWeight: 500,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    position: 'fixed',
+                    top: 14,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    zIndex: 9998,
+                    pointerEvents: 'none',
+                    padding: '6px 12px',
+                    borderRadius: 999,
+                    background: 'var(--dsw-alias-bg-overlay, #1e1e2e)',
+                    border: '1px solid var(--dsw-alias-border-l2, rgba(255,255,255,0.16))',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    maxWidth: 420,
+                    fontSize: 12,
+                    color: 'var(--dsw-alias-label-primary, #e2e8f0)',
                   },
                 },
-                hudState.title,
+                h(
+                  'span',
+                  { style: { color: 'var(--dsw-alias-label-secondary, #94a3b8)', flex: 'none' } },
+                  hudState.badge,
+                ),
+                hudState.workspace
+                  ? h(
+                      'span',
+                      {
+                        style: {
+                          color: 'var(--dsw-alias-label-secondary, #94a3b8)',
+                          maxWidth: 120,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          flex: 'none',
+                        },
+                      },
+                      hudState.workspace,
+                    )
+                  : null,
+                h(
+                  'span',
+                  {
+                    style: {
+                      fontWeight: 500,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    },
+                  },
+                  hudState.title,
+                ),
               ),
             );
           }
 
-          return null;
+          return statusNode;
         }
 
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({

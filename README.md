@@ -35,13 +35,13 @@ Keyboard-first session navigation, workspace picker, zero-mouse input flow, and 
 Open **Plugins → Add plugin**, paste the release tarball URL below, click **Install**, then **Enable**, and reload when prompted (or refresh the browser tab in `dsh web`):
 
 ```text
-https://github.com/hapi666/dsh-session-nav/releases/download/v0.5.0/dsh-session-nav-0.5.0.tgz
+https://github.com/hapi666/dsh-session-nav/releases/download/v0.5.1/dsh-session-nav-0.5.1.tgz
 ```
 
 ### CLI (`dsh web`)
 
 ```sh
-dsh plugin --profile web add https://github.com/hapi666/dsh-session-nav/releases/download/v0.5.0/dsh-session-nav-0.5.0.tgz
+dsh plugin --profile web add https://github.com/hapi666/dsh-session-nav/releases/download/v0.5.1/dsh-session-nav-0.5.1.tgz
 ```
 
 Or install directly from GitHub:
