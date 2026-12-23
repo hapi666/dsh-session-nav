@@ -1,0 +1,54 @@
+{
+  "name": "dsh-session-nav",
+  "version": "0.1.0",
+  "description": "Keyboard-first session navigation (Cmd/Ctrl+Alt+Up/Down) and workspace picker for new sessions (Cmd/Ctrl+Alt+N) in DeepSeek Harness.",
+  "author": "hapi666",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hapi666/dsh-session-nav.git"
+  },
+  "homepage": "https://github.com/hapi666/dsh-session-nav#readme",
+  "bugs": {
+    "url": "https://github.com/hapi666/dsh-session-nav/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "keyboard",
+    "shortcuts",
+    "session",
+    "navigation"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.1 || >=0.3.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}
