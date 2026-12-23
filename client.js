@@ -407,6 +407,18 @@ window.__ModuleLoader__.load({
           targetTabs[nextIdx].click();
         };
 
+        const switchConversationViewTab = (delta) => {
+          const strip = document.querySelector('[data-conversation-tabs]');
+          if (!strip) return;
+          const tabs = Array.from(strip.querySelectorAll('[role="tab"]')).filter((el) => el.offsetParent !== null);
+          if (tabs.length < 2) return;
+          const curIdx = tabs.findIndex((el) => el.getAttribute('aria-selected') === 'true');
+          const nextIdx = curIdx === -1
+            ? (delta > 0 ? 0 : tabs.length - 1)
+            : (curIdx + delta + tabs.length) % tabs.length;
+          tabs[nextIdx].click();
+        };
+
         ctx.effect(() => {
           const onKeyDown = (e) => {
             if (hasPrimaryOnly(e) && e.code === 'KeyL' && !e.repeat) {
@@ -423,6 +435,22 @@ window.__ModuleLoader__.load({
               e.preventDefault();
               e.stopPropagation();
               copyLastAssistantReply();
+              return;
+            }
+
+            if (hasPrimaryShift(e) && (e.code === 'BracketLeft' || e.code === 'BracketRight') && !e.repeat) {
+              if (pickerOpen) return;
+              e.preventDefault();
+              e.stopPropagation();
+              switchConversationViewTab(e.code === 'BracketLeft' ? -1 : 1);
+              return;
+            }
+
+            if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Tab' && !e.repeat) {
+              if (pickerOpen) return;
+              e.preventDefault();
+              e.stopPropagation();
+              switchConversationViewTab(e.shiftKey ? -1 : 1);
               return;
             }
 

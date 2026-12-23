@@ -14,6 +14,7 @@ Keyboard-first session navigation, workspace picker, zero-mouse input flow, and 
 | Jump to session 1–9 / 直达左侧第 1–9 个会话 | `Cmd + Option + 1`–`9` | `Ctrl + Alt + 1`–`9` |
 | Jump to next pending / unread session / 跳到下一个待处理或未读会话 | `Cmd + Option + U` | `Ctrl + Alt + U` |
 | Pin / Unpin current session / 置顶或取消置顶当前会话 | `Cmd + Option + P` | `Ctrl + Alt + P` |
+| Previous / Next conversation view tab / 切换顶栏视图标签（对话/轨迹/上下文等） | `Cmd + Shift + [ / ]` 或 `Ctrl + Tab` | `Ctrl + Shift + [ / ]` 或 `Ctrl + Tab` |
 | Previous / Next right-sidebar tab / 切换右侧栏相邻标签页 | `Cmd + Option + [ / ]` | `Ctrl + Alt + [ / ]` |
 | New session in chosen workspace / 选择工作区新建会话 | `Cmd + Option + N` | `Ctrl + Alt + N` |
 | Focus chat composer / 一键聚焦底部聊天输入框 | `Cmd + L` | `Ctrl + L` |
@@ -34,13 +35,13 @@ Keyboard-first session navigation, workspace picker, zero-mouse input flow, and 
 Open **Plugins → Add plugin**, paste the release tarball URL below, click **Install**, then **Enable**, and reload when prompted (or refresh the browser tab in `dsh web`):
 
 ```text
-https://github.com/hapi666/dsh-session-nav/releases/download/v0.4.0/dsh-session-nav-0.4.0.tgz
+https://github.com/hapi666/dsh-session-nav/releases/download/v0.5.0/dsh-session-nav-0.5.0.tgz
 ```
 
 ### CLI (`dsh web`)
 
 ```sh
-dsh plugin --profile web add https://github.com/hapi666/dsh-session-nav/releases/download/v0.4.0/dsh-session-nav-0.4.0.tgz
+dsh plugin --profile web add https://github.com/hapi666/dsh-session-nav/releases/download/v0.5.0/dsh-session-nav-0.5.0.tgz
 ```
 
 Or install directly from GitHub:
