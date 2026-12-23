@@ -1,10 +1,11 @@
 {
   "name": "dsh-session-nav",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Keyboard-first session navigation (Cmd/Ctrl+Alt+Up/Down) and workspace picker for new sessions (Cmd/Ctrl+Alt+N) in DeepSeek Harness.",
   "author": "hapi666",
   "license": "MIT",
   "type": "module",
+  "main": "./index.js",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hapi666/dsh-session-nav.git"
@@ -37,7 +38,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.1 || >=0.3.0-rc.1"
+    "dsh": ">=0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {

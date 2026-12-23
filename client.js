@@ -163,6 +163,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => {
           const onKeyDown = (e) => {
             if (!hasPrimaryAlt(e)) return;
+            if (pickerOpen && e.code !== 'KeyN') return;
             if (e.code === 'ArrowUp') {
               e.preventDefault();
               e.stopPropagation();
