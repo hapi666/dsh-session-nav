@@ -1,7 +1,7 @@
 {
   "name": "dsh-session-nav",
-  "version": "0.1.1",
-  "description": "Keyboard-first session navigation (Cmd/Ctrl+Alt+Up/Down) and workspace picker for new sessions (Cmd/Ctrl+Alt+N) in DeepSeek Harness.",
+  "version": "0.2.0",
+  "description": "Keyboard-first session navigation (prev/next, MRU back, jump 1-9, workspace jump, next unread/pending, workspace picker) for DeepSeek Harness.",
   "author": "hapi666",
   "license": "MIT",
   "type": "module",

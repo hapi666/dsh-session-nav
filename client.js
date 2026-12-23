@@ -15,18 +15,28 @@ window.__ModuleLoader__.load({
           untitled: '新会话',
           placeholder: '选择工作区新建会话（↑/↓ 选择 · 1-9 秒选 · Enter 新建 · Esc 取消）',
           empty: '没有匹配的工作区',
+          noUnread: '暂无未读或待处理会话',
+          noPrev: '暂无上一个访问的会话',
         }
       : {
           ungrouped: 'Ungrouped',
           untitled: 'New session',
           placeholder: 'New session in workspace (↑/↓ select · 1-9 quick pick · Enter create · Esc close)',
           empty: 'No matching workspaces',
+          noUnread: 'No unread or pending sessions',
+          noPrev: 'No previous session in history',
         };
 
     function hasPrimaryAlt(e) {
       return isMac
         ? (e.metaKey && e.altKey && !e.shiftKey && !e.ctrlKey)
         : (e.ctrlKey && e.altKey && !e.shiftKey && !e.metaKey);
+    }
+
+    function hasPrimaryAltShift(e) {
+      return isMac
+        ? (e.metaKey && e.altKey && e.shiftKey && !e.ctrlKey)
+        : (e.ctrlKey && e.altKey && e.shiftKey && !e.metaKey);
     }
 
     function getCurrentSessionId(ctx) {
@@ -48,18 +58,8 @@ window.__ModuleLoader__.load({
       const seen = new Set();
       const ordered = [];
       const wsNameBySession = new Map();
-
-      const pushIfValid = (id, wsTitle) => {
-        if (!id || seen.has(id) || archived.has(id)) return;
-        const row = byId[id];
-        if (!row) return;
-        if (row.blank && id !== currentId) return;
-        if (row.parentSessionId || row.subagent) return;
-        if (typeof ctx.sessions.subagentAddress === 'function' && ctx.sessions.subagentAddress(id)) return;
-        seen.add(id);
-        ordered.push(id);
-        wsNameBySession.set(id, wsTitle || text.ungrouped);
-      };
+      const wsKeyBySession = new Map();
+      const workspaceGroups = []; // [{ key, title, ids }]
 
       const byRecency = (ids) => ids
         .filter((id) => byId[id])
@@ -79,17 +79,34 @@ window.__ModuleLoader__.load({
         return [...pins, ...rest];
       };
 
+      const collectGroup = (groupKey, groupTitle, rawIds) => {
+        const groupIds = [];
+        for (const id of orderAccount(rawIds)) {
+          if (!id || seen.has(id) || archived.has(id)) continue;
+          const row = byId[id];
+          if (!row) continue;
+          if (row.blank && id !== currentId) continue;
+          if (row.parentSessionId || row.subagent) continue;
+          if (typeof ctx.sessions.subagentAddress === 'function' && ctx.sessions.subagentAddress(id)) continue;
+          seen.add(id);
+          ordered.push(id);
+          groupIds.push(id);
+          wsNameBySession.set(id, groupTitle);
+          wsKeyBySession.set(id, groupKey);
+        }
+        if (groupIds.length > 0) {
+          workspaceGroups.push({ key: groupKey, title: groupTitle, ids: groupIds });
+        }
+      };
+
       for (const ws of wsSnap.items || []) {
-        const wsTitle = ws.title || ws.path || '';
-        for (const id of orderAccount(ws.sessionIds || [])) pushIfValid(id, wsTitle);
+        collectGroup(ws.workspaceId, ws.title || ws.path || '', ws.sessionIds || []);
       }
 
       const ungrouped = (sessSnap.ids || []).filter((id) => !seen.has(id));
-      for (const id of orderAccount(ungrouped)) {
-        pushIfValid(id, text.ungrouped);
-      }
+      collectGroup('__ungrouped__', text.ungrouped, ungrouped);
 
-      return { ordered, currentId, byId, wsNameBySession };
+      return { ordered, currentId, byId, wsNameBySession, wsKeyBySession, workspaceGroups };
     }
 
     function getCurrentWorkspaceId(ctx) {
@@ -108,8 +125,15 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'sessions', 'workspaces', 'uiWorkspace'],
       apply(ctx) {
         let pickerOpen = false;
-        let hudState = null;
+        let hudState = null; // { badge, workspace, title }
+        let hudTimer = null;
         let pendingTargetId = null;
+        let latestStatusMap = null;
+
+        // Track MRU (most recently visited) sessions for instant back-and-forth switching.
+        let lastActiveId = getCurrentSessionId(ctx);
+        let prevActiveId = null;
+
         const listeners = new Set();
         const notify = () => {
           for (const fn of listeners) fn();
@@ -119,6 +143,32 @@ window.__ModuleLoader__.load({
           pickerOpen = next;
           notify();
         };
+
+        const flashHud = (badge, workspace, title, durationMs = 1100) => {
+          if (hudTimer !== null) {
+            clearTimeout(hudTimer);
+            hudTimer = null;
+          }
+          hudState = { badge, workspace, title };
+          notify();
+          if (durationMs > 0) {
+            hudTimer = setTimeout(() => {
+              hudState = null;
+              hudTimer = null;
+              notify();
+            }, durationMs);
+          }
+        };
+
+        ctx.effect(() => {
+          return ctx.sessions.list.subscribe(() => {
+            const cur = getCurrentSessionId(ctx);
+            if (cur && cur !== lastActiveId) {
+              if (lastActiveId) prevActiveId = lastActiveId;
+              lastActiveId = cur;
+            }
+          });
+        }, 'dsh-session-nav: mru-tracker');
 
         const commitPending = () => {
           if (!pendingTargetId) return;
@@ -151,19 +201,96 @@ window.__ModuleLoader__.load({
 
           const row = byId[targetId];
           pendingTargetId = targetId;
-          hudState = {
-            title: (row && row.title && row.title.trim()) || text.untitled,
-            workspace: wsNameBySession.get(targetId) || '',
-            index: nextIdx + 1,
-            total: ordered.length,
-          };
-          notify();
+          flashHud(
+            `${nextIdx + 1}/${ordered.length}`,
+            wsNameBySession.get(targetId) || '',
+            (row && row.title && row.title.trim()) || text.untitled,
+            0,
+          );
+        };
+
+        const switchWorkspaceGroup = (delta) => {
+          const { currentId, wsKeyBySession, workspaceGroups } = getOrderedSessions(ctx);
+          if (workspaceGroups.length === 0) return;
+          const curKey = currentId ? wsKeyBySession.get(currentId) : null;
+          const curGroupIdx = curKey ? workspaceGroups.findIndex((g) => g.key === curKey) : -1;
+          const nextGroupIdx = curGroupIdx === -1
+            ? (delta > 0 ? 0 : workspaceGroups.length - 1)
+            : (curGroupIdx + delta + workspaceGroups.length) % workspaceGroups.length;
+          const targetGroup = workspaceGroups[nextGroupIdx];
+          if (targetGroup && targetGroup.ids.length > 0) {
+            ctx.uiWorkspace.openSession(targetGroup.ids[0]);
+          }
+        };
+
+        const switchToPreviousVisited = () => {
+          const { ordered, currentId } = getOrderedSessions(ctx);
+          if (prevActiveId && prevActiveId !== currentId && ordered.includes(prevActiveId)) {
+            ctx.uiWorkspace.openSession(prevActiveId);
+            return;
+          }
+          flashHud('←', '', text.noPrev, 1000);
+        };
+
+        const switchToIndex = (zeroBasedIndex) => {
+          const { ordered } = getOrderedSessions(ctx);
+          if (zeroBasedIndex >= 0 && zeroBasedIndex < ordered.length) {
+            ctx.uiWorkspace.openSession(ordered[zeroBasedIndex]);
+          }
+        };
+
+        const switchToNextUnread = () => {
+          const { ordered, currentId } = getOrderedSessions(ctx);
+          if (!latestStatusMap || ordered.length === 0) {
+            flashHud('●', '', text.noUnread, 1000);
+            return;
+          }
+          const getStatus = (id) => (typeof latestStatusMap.get === 'function' ? latestStatusMap.get(id) : latestStatusMap[id]);
+          const curIdx = currentId ? ordered.indexOf(currentId) : -1;
+          const rotated = curIdx >= 0
+            ? [...ordered.slice(curIdx + 1), ...ordered.slice(0, curIdx)]
+            : ordered;
+
+          const pending = rotated.find((id) => {
+            const st = getStatus(id);
+            return st && st.pendingInteraction !== undefined;
+          });
+          if (pending) {
+            ctx.uiWorkspace.openSession(pending);
+            return;
+          }
+
+          const unread = rotated.find((id) => {
+            const st = getStatus(id);
+            return st && (st.completionUnread === true || st.completionFailed === true);
+          });
+          if (unread) {
+            ctx.uiWorkspace.openSession(unread);
+            return;
+          }
+
+          flashHud('✓', '', text.noUnread, 1000);
         };
 
         ctx.effect(() => {
           const onKeyDown = (e) => {
+            if (hasPrimaryAltShift(e)) {
+              if (pickerOpen) return;
+              if (e.code === 'ArrowUp' && !e.repeat) {
+                e.preventDefault();
+                e.stopPropagation();
+                switchWorkspaceGroup(-1);
+              } else if (e.code === 'ArrowDown' && !e.repeat) {
+                e.preventDefault();
+                e.stopPropagation();
+                switchWorkspaceGroup(1);
+              }
+              return;
+            }
+
             if (!hasPrimaryAlt(e)) return;
             if (pickerOpen && e.code !== 'KeyN') return;
+
             if (e.code === 'ArrowUp') {
               e.preventDefault();
               e.stopPropagation();
@@ -172,10 +299,22 @@ window.__ModuleLoader__.load({
               e.preventDefault();
               e.stopPropagation();
               switchSession(1, e.repeat);
+            } else if (e.code === 'ArrowLeft' && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              switchToPreviousVisited();
+            } else if (e.code === 'KeyU' && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              switchToNextUnread();
             } else if (e.code === 'KeyN' && !e.repeat) {
               e.preventDefault();
               e.stopPropagation();
               setPickerOpen(!pickerOpen);
+            } else if (!e.repeat && /^Digit[1-9]$/.test(e.code)) {
+              e.preventDefault();
+              e.stopPropagation();
+              switchToIndex(parseInt(e.code.slice(5), 10) - 1);
             }
           };
           const onKeyUp = (e) => {
@@ -194,16 +333,24 @@ window.__ModuleLoader__.load({
             window.removeEventListener('keydown', onKeyDown, true);
             window.removeEventListener('keyup', onKeyUp, true);
             window.removeEventListener('blur', onBlur);
+            if (hudTimer !== null) {
+              clearTimeout(hudTimer);
+              hudTimer = null;
+            }
           };
         }, 'dsh-session-nav: keydown');
 
-        function SessionNavOverlay() {
+        function SessionNavOverlay(props) {
+          if (props && typeof props.useSessionStatus === 'function') {
+            latestStatusMap = props.useSessionStatus((s) => s);
+          }
+
           const state = React.useSyncExternalStore(
             (cb) => {
               listeners.add(cb);
               return () => listeners.delete(cb);
             },
-            () => (pickerOpen ? 'picker' : hudState ? `hud:${hudState.index}:${hudState.title}` : 'idle'),
+            () => (pickerOpen ? 'picker' : hudState ? `hud:${hudState.badge}:${hudState.title}` : 'idle'),
           );
           const [query, setQuery] = React.useState('');
           const [activeIdx, setActiveIdx] = React.useState(0);
@@ -458,7 +605,7 @@ window.__ModuleLoader__.load({
               h(
                 'span',
                 { style: { color: 'var(--dsw-alias-label-secondary, #94a3b8)', flex: 'none' } },
-                `${hudState.index}/${hudState.total}`,
+                hudState.badge,
               ),
               hudState.workspace
                 ? h(
