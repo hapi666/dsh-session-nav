@@ -14,19 +14,29 @@ Keyboard-first session navigation and quick workspace session picker for [DeepSe
 
 - **Strict sidebar order / 严格匹配左侧栏顺序**：Follows workspace order, pinned sessions first, then most recently updated (`updatedAt` descending). Automatically skips archived, blank, and subagent sessions.
 - **Instant response / 零延迟切换**：Single presses switch synchronously with zero debounce; holding the key down previews the target session in a lightweight top HUD and commits on key release.
-- **Keyboard-first workspace picker / 纯键盘工作区选择器**：Filter workspaces by name or path, move with `↑/↓` (or `Ctrl+N`/`Ctrl+P`), or press `1`–`9` to immediately open a new session in that workspace.
+- **Keyboard-first workspace picker / 纯键盘工作区选择器**：Filter workspaces by name or path, move with `↑/↓` (or `Ctrl+N`/`Ctrl+P`), or press `1`–`9` (when the search box is empty) to immediately open a new session in that workspace.
 - **Zero dependencies / 零外部依赖**：Pure ES modules, no build step required, inherits DSH theme tokens (`--dsw-*`).
 
 ## Install / 安装
 
 ### In DSH Desktop / Web GUI
 
-Open **Plugins → Add plugin**, enter `dsh-session-nav`, click **Install**, then **Enable**, and refresh the page (`Cmd + R` / `Ctrl + R`).
+Open **Plugins → Add plugin**, paste the release tarball URL or GitHub spec below, click **Install**, then **Enable**, and reload when prompted (or refresh the browser tab in `dsh web`):
+
+```text
+https://github.com/hapi666/dsh-session-nav/releases/download/v0.1.0/dsh-session-nav-0.1.0.tgz
+```
 
 ### CLI (`dsh web`)
 
 ```sh
-dsh plugin --profile web add dsh-session-nav
+dsh plugin --profile web add https://github.com/hapi666/dsh-session-nav/releases/download/v0.1.0/dsh-session-nav-0.1.0.tgz
+```
+
+Or install directly from GitHub:
+
+```sh
+dsh plugin --profile web add github:hapi666/dsh-session-nav
 ```
 
 ## License
