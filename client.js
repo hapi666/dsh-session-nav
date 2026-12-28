@@ -310,6 +310,12 @@ window.__ModuleLoader__.load({
             const el = document.querySelector('[data-composer-input][contenteditable="true"]')
               || document.querySelector('[data-composer-input]');
             if (!el || typeof el.focus !== 'function') return false;
+            try {
+              if (typeof window.focus === 'function') window.focus();
+              if (document.activeElement && document.activeElement !== el && typeof document.activeElement.blur === 'function') {
+                document.activeElement.blur();
+              }
+            } catch {}
             el.focus();
             try {
               const sel = window.getSelection();
@@ -321,7 +327,7 @@ window.__ModuleLoader__.load({
                 sel.addRange(range);
               }
             } catch {}
-            return true;
+            return document.activeElement === el || el.contains(document.activeElement);
           };
           if (!tryFocus()) {
             setTimeout(tryFocus, 40);
@@ -535,6 +541,38 @@ window.__ModuleLoader__.load({
             }
           };
         }, 'dsh-session-nav: keydown');
+
+        // Register Cmd/Ctrl+L with DSH Desktop's native shortcuts service so it works even
+        // when focus is inside a right-sidebar <webview>, <iframe>, or terminal panel.
+        ctx.inject(['shortcuts'], (scope) => {
+          const shortcuts = scope.shortcuts;
+          if (!shortcuts || typeof shortcuts.register !== 'function') return;
+          scope.effect(() => {
+            try {
+              return shortcuts.register({
+                id: 'session-nav.focus-composer',
+                label: () => (isZh ? '聚焦底部聊天输入框' : 'Focus chat composer'),
+                aliases: ['focus', 'composer', 'input', 'chat', '输入框', '对话框'],
+                defaults: {
+                  'desktop:macos': { code: 'KeyL', modifiers: ['meta'] },
+                  'desktop:windows': { code: 'KeyL', modifiers: ['control'] },
+                  'desktop:linux': { code: 'KeyL', modifiers: ['control'] },
+                },
+                regions: ['page', 'editable', 'terminal'],
+                modals: [],
+                resolve: () => ({
+                  status: 'handled',
+                  run: () => {
+                    focusComposer();
+                  },
+                }),
+              });
+            } catch (err) {
+              console.warn('[dsh-session-nav] native shortcuts.register skipped:', err);
+              return () => {};
+            }
+          }, 'dsh-session-nav: native shortcuts');
+        });
 
         function StatusObserver({ useSessionStatus }) {
           latestStatusMap = useSessionStatus((s) => s);

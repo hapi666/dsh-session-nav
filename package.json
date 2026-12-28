@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-nav",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Keyboard-first session navigation, conversation view tabs, workspace picker, zero-mouse input flow, pin toggle, and right-sidebar tab switching for DeepSeek Harness.",
   "author": "hapi666",
   "license": "MIT",
